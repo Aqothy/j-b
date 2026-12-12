@@ -1,16 +1,18 @@
 """Greenhouse job boards. Config ident: the board token, e.g. `stripe` from boards.greenhouse.io/stripe."""
 
 import html
+import re
 
 from jobhunt.identity import normalize_url
 from jobhunt.models import Job, Source
 from jobhunt.web import get_json, html_to_text, parse_time
 
 API = "https://boards-api.greenhouse.io/v1/boards"
+_VAGUE_LOCATION = re.compile(r"^(in[- ]?office|on[- ]?site|hybrid|remote|flexible|multiple locations?)$", re.I)
 
 
 def fetch_jobs(source: Source) -> list[Job]:
-    # The list endpoint omits descriptions; load_details() fetches them only for jobs that pass the title filter.
+    # The list endpoint omits descriptions; load_details() fetches them only for jobs that pass cheap filters.
     data = get_json(f"{API}/{source.ident}/jobs")
     return [
         Job(
@@ -27,4 +29,11 @@ def fetch_jobs(source: Source) -> list[Job]:
 
 
 def load_details(job: Job) -> None:
-    job.description = html_to_text(html.unescape(get_json(job.details_url)["content"]))  # content is escaped HTML
+    data = get_json(job.details_url)
+    job.description = html_to_text(html.unescape(data.get("content", "")))  # content is escaped HTML
+    # Some boards put "In-Office" or "Remote" in location and the actual cities in `offices`.
+    if not job.location or _VAGUE_LOCATION.match(job.location.strip()):
+        offices = [o.get("name", "").strip() for o in data.get("offices") or [] if o.get("name")]
+        if offices:
+            office_text = "; ".join(offices)
+            job.location = f"{job.location} · {office_text}" if job.location else office_text

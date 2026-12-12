@@ -12,6 +12,7 @@ import requests
 log = logging.getLogger(__name__)
 
 SUPPRESS_EMBEDS = 1 << 2  # no link previews
+MAX_MESSAGE_LEN = 2000
 
 
 def from_env() -> "Discord | Console":
@@ -54,29 +55,56 @@ class Discord:
 
     def __init__(self, webhook_url: str):
         self.webhook_url = webhook_url
+        self._last_sent: float | None = None
 
     def send_job(self, job: sqlite3.Row) -> None:
         self._post(format_job(job), SUPPRESS_EMBEDS)
-        time.sleep(self.SEND_INTERVAL)
 
     def send_text(self, text: str) -> None:
-        self._post(text, SUPPRESS_EMBEDS)
+        for chunk in _split_chunks(text, MAX_MESSAGE_LEN):
+            self._post(chunk, SUPPRESS_EMBEDS)
 
     def _post(self, content: str, flags: int) -> None:
-        body = {"content": content[:2000], "flags": flags, "allowed_mentions": {"parse": []}}
+        body = {"content": content[:MAX_MESSAGE_LEN], "flags": flags, "allowed_mentions": {"parse": []}}
         for _ in range(3):
+            if self._last_sent is not None and self.SEND_INTERVAL > 0:
+                if (wait := self.SEND_INTERVAL - (time.monotonic() - self._last_sent)) > 0:
+                    time.sleep(wait)
             try:
                 response = requests.post(self.webhook_url, json=body, timeout=30)
             except requests.RequestException as error:
                 # Don't let the exception text (which includes the secret webhook URL) reach the logs.
                 raise RuntimeError(f"Discord webhook failed: {type(error).__name__}") from None
+            self._last_sent = time.monotonic()
             if response.status_code == 429:
-                time.sleep(float(response.json().get("retry_after", 5)))
+                try:
+                    delay = float(response.json().get("retry_after", 5))
+                except (ValueError, TypeError):
+                    delay = 5.0
+                time.sleep(delay)
                 continue
             if response.ok:
                 return
             raise RuntimeError(f"Discord webhook failed: HTTP {response.status_code} {response.text[:200]}")
         raise RuntimeError("Discord webhook failed: still rate limited")
+
+
+def _split_chunks(text: str, limit: int) -> list[str]:
+    """Split long notifications on line boundaries so Discord's 2000-char cap doesn't silently truncate them."""
+    if len(text) <= limit:
+        return [text]
+    chunks, current = [], ""
+    for line in text.splitlines():
+        line = line[:limit]
+        candidate = f"{current}\n{line}" if current else line
+        if len(candidate) > limit:
+            chunks.append(current)
+            current = line
+        else:
+            current = candidate
+    if current:
+        chunks.append(current)
+    return chunks
 
 
 def _escape(text: str) -> str:

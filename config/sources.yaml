@@ -22,16 +22,20 @@ greenhouse:
   Ada: ada18
   Dialpad: dialpad
   Faire: faire
-  Geotab: internshiplist2000
+  Geotab:
+    - internshiplist2000
+    - geotab
   Hootsuite: hootsuite
   Later: later
   Mozilla: mozilla
-  Visier: visiersolutionsinc
+  Tenstorrent: tenstorrentuniversity
+  # Visier moved to Ashby (see ashby section below)
   # US / global with Canadian offices or remote-Canada roles
   Affirm: affirm
   Airbnb: airbnb
   Anthropic: anthropic
   Asana: asana
+  Astera Labs: asteraearlycareer2027
   Axon: axon
   Block: block
   Brex: brex
@@ -65,10 +69,11 @@ greenhouse:
   Vercel: vercel
   Verkada: verkada
   Waymo: waymo
-  xAI: xai
+  # xAI: xai  # 404: public Greenhouse board removed
 
 lever:
   AltaML: altaml
+  Equitable Bank: eqbank
   Fullscript: fullscript
   Kabam: kabam
   Magnet Forensics: magnetforensics
@@ -93,12 +98,13 @@ ashby:
   Solink: solink
   Super.com: super.com
   Trulioo: trulioo
+  Visier: visier
   Wealthsimple: wealthsimple
   # US / global
   Benchling: benchling
   Cerebras: cerebras
   Confluent: confluent
-  Cursor: cursor
+  # Cursor: cursor  # 404: public Ashby board removed
   Linear: linear
   Notion: notion
   OpenAI: openai
@@ -112,44 +118,19 @@ ashby:
   Supabase: supabase
 
 workday:
-  # Big boards are narrowed with ?q=... or facet filters, since every match is paged through each run.
-  Autodesk:
-    - autodesk.wd1.myworkdayjobs.com/uni
-    - autodesk.wd1.myworkdayjobs.com/Ext?q=software
-  BlackBerry:
-    - bb.wd3.myworkdayjobs.com/Student
-    - bb.wd3.myworkdayjobs.com/QNX
-  BMO:
-    - bmo.wd3.myworkdayjobs.com/Campus
-    - bmo.wd3.myworkdayjobs.com/Privileged
-    - bmo.wd3.myworkdayjobs.com/External?q=software
-  CIBC:
-    - cibc.wd3.myworkdayjobs.com/campus
-    - cibc.wd3.myworkdayjobs.com/search?q=software
-  CAE: cae.wd3.myworkdayjobs.com/career?q=software
+  # Only non-Cloudflare Workday boards (wd12). wd1/wd3/wd5 boards (RBC, BMO, CIBC, TD, Sun Life,
+  # Manulife, Intact, Interac, SOTI, BlackBerry, CAE, Ciena, NVIDIA, Autodesk, Mastercard, etc.)
+  # are gated by Cloudflare anti-bot challenges and are covered via simplify + github_table below.
   Capital One: capitalone.wd12.myworkdayjobs.com/Capital_One?q=software engineer
-  Ciena: ciena.wd5.myworkdayjobs.com/Careers?q=software
-  Intact: intactfc.wd3.myworkdayjobs.com/intactfc?q=software
-  Interac: interac.wd3.myworkdayjobs.com/Interac
-  Manulife: manulife.wd3.myworkdayjobs.com/MFCJH_Jobs?q=software
-  Mastercard: mastercard.wd1.myworkdayjobs.com/Campus
-  # Intern + New College Graduate job types only
-  NVIDIA: nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite?workerSubType=0c40f6bd1d8f10adf6dae42e46d44a17&workerSubType=ab40a98049581037a3ada55b087049b7
-  RBC:
-    - rbc.wd3.myworkdayjobs.com/RBCEARLYTALENT1
-    - rbc.wd3.myworkdayjobs.com/ExternalPrivatePostingStudents
-    # Technology Development and Engineering sub-category (RBC's Workday is slow, so keep this narrow)
-    - rbc.wd3.myworkdayjobs.com/rbcglobal1?Sub_Category=7911130ac480011863776997e8de0000
   Salesforce: salesforce.wd12.myworkdayjobs.com/External_Career_Site?q=software engineer
-  SOTI:
-    - soti.wd3.myworkdayjobs.com/Careers
-    - soti.wd3.myworkdayjobs.com/SOTI-Next-Gen
-  Sun Life: sunlife.wd3.myworkdayjobs.com/Campus
-  TD: td.wd3.myworkdayjobs.com/TD_Bank_Careers?q=software
-  Thomson Reuters: thomsonreuters.wd5.myworkdayjobs.com/External_Career_Site?q=software
-  Trend Micro: trendmicro.wd3.myworkdayjobs.com/External?q=software
 
 simplify:
-  # Backfill: catches big-tech and other companies not listed above (polled every 30 min).
+  # Backfill: catches big-tech and Workday companies not polled directly.
   # New Grad: SimplifyJobs/New-Grad-Positions  # paused: internships only for now (see filters.yaml `require`)
   Internships: SimplifyJobs/Summer2027-Internships
+
+github_table:
+  # Curated, actively maintained internship lists with direct ATS URLs (deduped against direct boards).
+  Canadian Tech Internships: negarprh/Canadian-Tech-Internships-2027/main/README.md
+  SpeedyApply USA: speedyapply/2027-SWE-College-Jobs/main/README.md
+  SpeedyApply International: speedyapply/2027-SWE-College-Jobs/main/INTERN_INTL.md

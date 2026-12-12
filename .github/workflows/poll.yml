@@ -29,8 +29,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: data/jobs.db
-          key: jobs-db-${{ github.run_id }}
-          restore-keys: jobs-db-
+          key: jobs-db-v2-${{ github.run_id }}
+          restore-keys: jobs-db-v2-
 
       - name: Poll sources and notify
         run: uv run jobhunt run
@@ -42,4 +42,4 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: data/jobs.db
-          key: jobs-db-${{ github.run_id }}-${{ github.run_attempt }}
+          key: jobs-db-v2-${{ github.run_id }}-${{ github.run_attempt }}

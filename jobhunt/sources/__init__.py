@@ -8,7 +8,7 @@ Each adapter module exposes `fetch_jobs(source) -> list[Job]` and may also defin
 To add a new kind of source, write a module like the ones here and register it below.
 """
 
-from . import ashby, greenhouse, lever, simplify, workday
+from . import ashby, github_table, greenhouse, lever, simplify, workday
 
 ADAPTERS = {
     "greenhouse": greenhouse,
@@ -16,4 +16,5 @@ ADAPTERS = {
     "ashby": ashby,
     "workday": workday,
     "simplify": simplify,
+    "github_table": github_table,
 }

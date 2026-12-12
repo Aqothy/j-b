@@ -10,7 +10,7 @@ from jobhunt.identity import job_key, normalize_url
 from jobhunt.models import Job, Source
 from jobhunt.web import get_json, parse_time
 
-POLL_EVERY = timedelta(minutes=30)  # each feed is ~13MB, and it's a backfill, not the fast path
+POLL_EVERY = timedelta(minutes=15)  # guarantees every 30-min cron tick runs without double-hitting on fallback
 LOOKBACK = timedelta(days=7)
 
 

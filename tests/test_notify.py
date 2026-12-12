@@ -40,3 +40,14 @@ def test_every_job_notifies_and_rate_limits_are_retried(monkeypatch):
     assert len(sent) == 2
     assert sent[-1]["flags"] == notify.SUPPRESS_EMBEDS  # possible fits notify too
     assert sent[-1]["allowed_mentions"] == {"parse": []}
+
+
+def test_long_text_is_split_on_newlines(monkeypatch):
+    sent = []
+    monkeypatch.setattr(notify.requests, "post", lambda url, json, timeout: sent.append(json["content"]) or SimpleNamespace(status_code=204, ok=True))
+    monkeypatch.setattr(notify.Discord, "SEND_INTERVAL", 0)
+    lines = [f"- source-{i:03d}: " + "x" * 90 for i in range(30)]
+    notify.Discord("https://discord.test/webhook").send_text("\n".join(lines))
+    assert len(sent) == 2
+    assert all(len(chunk) <= notify.MAX_MESSAGE_LEN for chunk in sent)
+    assert "\n".join(sent) == "\n".join(lines)

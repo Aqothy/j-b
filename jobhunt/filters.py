@@ -13,6 +13,11 @@ _YEARS = re.compile(
     re.I,
 )
 _MAX_PLAUSIBLE_YEARS = 15  # anything above this is company boilerplate ("40 years of experience serving...")
+_UNDERGRAD_DEGREE = re.compile(r"(?<!\w)(?:b\.?s\.?|b\.?a\.?|bachelor'?s?|undergrad(?:uate)?s?)(?!\w)", re.I)
+_EXPLICIT_INTERN = re.compile(
+    r"(?<!\w)(?:intern(?:ship)?s?|co[- ]?op|students?|stagiaire|(?-i:PEY)|undergrad(?:uate)?s?|practicum|work[- ]?terms?|placements?|extern(?:ship)?s?)(?!\w)",
+    re.I,
+)
 
 
 def _any_of(patterns: list[str]) -> re.Pattern | None:
@@ -69,7 +74,9 @@ class Filters:
 
         `internship` means the job is known to be one, so the `require` check is skipped."""
         if excluded := _search(self.title_exclude, title):
-            return f"title has '{excluded}'"
+            # Allow multi-degree titles like "Software Engineer Intern (BS/MS/PhD)" when undergrad is listed too.
+            if not (excluded.lower() == "phd" and _UNDERGRAD_DEGREE.search(title)):
+                return f"title has '{excluded}'"
         if (senior := _search(self.senior, title)) and not self.is_early_career(title, internship):
             return f"title has '{senior}'"
         if (other := _search(self.other_disciplines, title)) and not _search(self.clearly_software, title):
@@ -80,29 +87,40 @@ class Filters:
             return "title isn't an internship"
         return None
 
-    def location_reason(self, location: str) -> str | None:
-        """Why this location rules the job out, or None. Only clearly non-Canada/US locations are ruled out."""
-        if _search(self.canada, location) or _search(self.us, location):
-            return None
-        if place := _search(self.elsewhere, location):
-            return f"located outside Canada/US ({place})"
+    def location_reason(self, location: str, title: str = "") -> str | None:
+        """Why this location rules the job out, or None. Only clearly non-Canada/US locations are ruled out.
+
+        Falls back to `title` when `location` is vague (e.g. "In-Office", "Remote", "").
+        """
+        for text in (location, title):
+            if not text:
+                continue
+            if _search(self.canada, text) or _search(self.us, text):
+                return None
+            if place := _search(self.elsewhere, text):
+                return f"located outside Canada/US ({place})"
         return None
 
     def assess(self, job: Job) -> Verdict:
         if reason := self.title_reason(job.title, job.internship):
             return Verdict(False, reason)
-
-        if reason := self.location_reason(job.location):
+        if reason := self.location_reason(job.location, job.title):
             return Verdict(False, reason)
-        notes = ["🇨🇦"] if _search(self.canada, job.location) else []
+
+        in_canada = bool(_search(self.canada, job.location)) or (
+            not _search(self.us, job.location) and bool(_search(self.canada, job.title))
+        )
+        notes = ["🇨🇦"] if in_canada else []
 
         description = job.description or ""
         if excluded := _search(self.description_exclude, description):
             return Verdict(False, f"description has '{excluded}'")
         years = min_years_experience(description)
         if years is not None and years >= self.drop_at_years:
-            return Verdict(False, f"asks {years}+ years of experience")
-        if years:
+            if not (job.internship or _EXPLICIT_INTERN.search(job.title)):
+                return Verdict(False, f"asks {years}+ years of experience")
+            notes.append(f"mentions {years}+ yrs")
+        elif years:
             notes.append(f"asks {years}+ yrs")
         notes += [note for pattern, note in self.flags if _search(pattern, description)]
 

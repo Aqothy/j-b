@@ -9,7 +9,7 @@ There is deliberately no fuzzy company/title matching: two similar postings
 import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-_TRACKING_PARAMS = re.compile(r"^(utm_.*|ref|source|src|gh_src|lever-.*|campaign)$", re.I)
+_TRACKING_PARAMS = re.compile(r"^(utm_.*|ref|source|src|gh_src|ashby_src|lever-.*|campaign|fbclid|gclid|trk)$", re.I)
 
 # (kind, pattern) -> key "<kind>:<groups joined by ':'>". Keys must match what adapters build.
 _JOB_PATTERNS = [

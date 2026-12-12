@@ -27,12 +27,16 @@ CREATE INDEX IF NOT EXISTS jobs_url ON jobs (url);
 CREATE INDEX IF NOT EXISTS jobs_status ON jobs (status);
 
 CREATE TABLE IF NOT EXISTS sources (
-    id              TEXT PRIMARY KEY,
-    last_success_at TEXT,
-    job_count       INTEGER,             -- jobs listed at the last successful poll
-    failing_since   TEXT,
-    last_error      TEXT,
-    alerted         INTEGER NOT NULL DEFAULT 0
+    id                    TEXT PRIMARY KEY,
+    last_success_at       TEXT,
+    last_attempt_at       TEXT,
+    job_count             INTEGER,       -- jobs listed at the last successful poll
+    failing_since         TEXT,
+    last_error            TEXT,
+    alerted               INTEGER NOT NULL DEFAULT 0,
+    consecutive_failures  INTEGER NOT NULL DEFAULT 0,
+    consecutive_successes INTEGER NOT NULL DEFAULT 0,
+    blocked               INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS meta (
@@ -120,41 +124,82 @@ class Database:
 
     # --- sources ---
 
+    def source_state(self, source_id: str) -> sqlite3.Row | None:
+        return self.conn.execute("SELECT * FROM sources WHERE id = ?", (source_id,)).fetchone()
+
     def last_success(self, source_id: str) -> str | None:
         row = self.conn.execute("SELECT last_success_at FROM sources WHERE id = ?", (source_id,)).fetchone()
         return row["last_success_at"] if row else None
 
-    def record_success(self, source_id: str, job_count: int) -> bool:
-        """Returns True if the source had been failing long enough to trigger an alert (i.e. it recovered)."""
-        row = self.conn.execute("SELECT alerted FROM sources WHERE id = ?", (source_id,)).fetchone()
-        with self.conn:
-            self.conn.execute(
-                """INSERT INTO sources (id, last_success_at, job_count) VALUES (?, ?, ?)
-                   ON CONFLICT (id) DO UPDATE SET last_success_at = excluded.last_success_at,
-                       job_count = excluded.job_count, failing_since = NULL, last_error = NULL, alerted = 0""",
-                (source_id, now(), job_count),
-            )
-        return bool(row and row["alerted"])
+    def record_success(self, source_id: str, job_count: int, recovery_threshold: int = 2) -> bool:
+        """Record a successful poll.
 
-    def record_failure(self, source_id: str, error: str) -> None:
+        Returns True when a previously-alerted source has succeeded `recovery_threshold` times in a row,
+        preventing flapping sources from spamming recovery and failure alerts back and forth.
+        """
+        row = self.conn.execute(
+            "SELECT alerted, consecutive_successes FROM sources WHERE id = ?", (source_id,)
+        ).fetchone()
+        was_alerted = bool(row and row["alerted"])
+        successes = (row["consecutive_successes"] if row else 0) + 1
+        recovered = was_alerted and successes >= recovery_threshold
+        clear_alert = not was_alerted or recovered
+        timestamp = now()
         with self.conn:
             self.conn.execute(
-                """INSERT INTO sources (id, failing_since, last_error) VALUES (?, ?, ?)
-                   ON CONFLICT (id) DO UPDATE SET last_error = excluded.last_error,
-                       failing_since = COALESCE(failing_since, excluded.failing_since)""",
-                (source_id, now(), error[:500]),
+                """INSERT INTO sources (id, last_success_at, last_attempt_at, job_count,
+                                        consecutive_failures, consecutive_successes, blocked)
+                   VALUES (?, ?, ?, ?, 0, ?, 0)
+                   ON CONFLICT (id) DO UPDATE SET
+                       last_success_at = excluded.last_success_at,
+                       last_attempt_at = excluded.last_attempt_at,
+                       job_count = excluded.job_count,
+                       failing_since = CASE WHEN ? THEN NULL ELSE failing_since END,
+                       last_error = CASE WHEN ? THEN NULL ELSE last_error END,
+                       alerted = CASE WHEN ? THEN 0 ELSE alerted END,
+                       consecutive_failures = 0,
+                       consecutive_successes = excluded.consecutive_successes,
+                       blocked = 0""",
+                (source_id, timestamp, timestamp, job_count, successes, clear_alert, clear_alert, clear_alert),
+            )
+        return recovered
+
+    def record_failure(self, source_id: str, error: str, blocked: bool = False) -> None:
+        timestamp = now()
+        with self.conn:
+            self.conn.execute(
+                """INSERT INTO sources (id, last_attempt_at, failing_since, last_error,
+                                        consecutive_failures, consecutive_successes, blocked)
+                   VALUES (?, ?, ?, ?, 1, 0, ?)
+                   ON CONFLICT (id) DO UPDATE SET
+                       last_attempt_at = excluded.last_attempt_at,
+                       last_error = excluded.last_error,
+                       failing_since = COALESCE(failing_since, excluded.failing_since),
+                       consecutive_failures = consecutive_failures + 1,
+                       consecutive_successes = 0,
+                       blocked = excluded.blocked""",
+                (source_id, timestamp, timestamp, error[:500], int(blocked)),
             )
 
     def failures_to_alert(self, after: timedelta) -> list[sqlite3.Row]:
-        """Sources failing for longer than `after` that haven't been alerted about yet; marks them alerted."""
+        """Non-blocked sources failing longer than `after` that haven't been alerted yet; marks them alerted."""
         cutoff = (datetime.now(UTC) - after).isoformat(timespec="seconds")
-        rows = self.conn.execute("SELECT * FROM sources WHERE failing_since < ? AND alerted = 0", (cutoff,)).fetchall()
+        rows = self.conn.execute(
+            """SELECT * FROM sources
+               WHERE failing_since < ? AND alerted = 0 AND blocked = 0 AND consecutive_failures > 0""",
+            (cutoff,),
+        ).fetchall()
         with self.conn:
             self.conn.executemany("UPDATE sources SET alerted = 1 WHERE id = ?", [(r["id"],) for r in rows])
         return rows
 
     def failing_sources(self) -> list[str]:
-        return [r["id"] for r in self.conn.execute("SELECT id FROM sources WHERE failing_since IS NOT NULL")]
+        query = "SELECT id FROM sources WHERE failing_since IS NOT NULL AND consecutive_failures > 0 AND blocked = 0"
+        return [r["id"] for r in self.conn.execute(query)]
+
+    def blocked_sources(self) -> list[str]:
+        query = "SELECT id FROM sources WHERE failing_since IS NOT NULL AND consecutive_failures > 0 AND blocked = 1"
+        return [r["id"] for r in self.conn.execute(query)]
 
     def empty_sources(self) -> list[str]:
         """Sources that work but listed no jobs last time: fine for a seasonal board, suspicious if it persists."""
