@@ -51,3 +51,31 @@ def test_long_text_is_split_on_newlines(monkeypatch):
     assert len(sent) == 2
     assert all(len(chunk) <= notify.MAX_MESSAGE_LEN for chunk in sent)
     assert "\n".join(sent) == "\n".join(lines)
+
+
+def test_status_webhook_routes_text_separately(monkeypatch):
+    urls = []
+    monkeypatch.setattr(
+        notify.requests,
+        "post",
+        lambda url, json, timeout: urls.append(url) or SimpleNamespace(status_code=204, ok=True),
+    )
+    monkeypatch.setattr(notify.Discord, "SEND_INTERVAL", 0)
+    notifier = notify.Discord("https://discord.test/jobs", status_webhook_url="https://discord.test/status")
+    notifier.send_job(pending_job())
+    notifier.send_text("📊 Daily summary")
+    assert urls == ["https://discord.test/jobs", "https://discord.test/status"]
+
+
+def test_from_env_uses_status_webhook_when_set(monkeypatch):
+    monkeypatch.setenv("DISCORD_WEBHOOK_URL", "https://discord.test/jobs")
+    monkeypatch.setenv("DISCORD_STATUS_WEBHOOK_URL", "https://discord.test/status")
+    notifier = notify.from_env()
+    assert isinstance(notifier, notify.Discord)
+    assert notifier.webhook_url == "https://discord.test/jobs"
+    assert notifier.status_webhook_url == "https://discord.test/status"
+
+    monkeypatch.setenv("DISCORD_STATUS_WEBHOOK_URL", "")
+    fallback = notify.from_env()
+    assert isinstance(fallback, notify.Discord)
+    assert fallback.status_webhook_url == "https://discord.test/jobs"

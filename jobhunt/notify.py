@@ -17,7 +17,7 @@ MAX_MESSAGE_LEN = 2000
 
 def from_env() -> "Discord | Console":
     if url := os.getenv("DISCORD_WEBHOOK_URL"):
-        return Discord(url)
+        return Discord(url, status_webhook_url=os.getenv("DISCORD_STATUS_WEBHOOK_URL") or None)
     if os.getenv("GITHUB_ACTIONS"):
         # Printing in CI would mark jobs as notified without anyone seeing them.
         raise SystemExit("Set the DISCORD_WEBHOOK_URL repository secret.")
@@ -53,29 +53,31 @@ class Console:
 class Discord:
     SEND_INTERVAL = 2.1  # webhooks allow about 30 messages a minute per channel
 
-    def __init__(self, webhook_url: str):
+    def __init__(self, webhook_url: str, status_webhook_url: str | None = None):
         self.webhook_url = webhook_url
-        self._last_sent: float | None = None
+        self.status_webhook_url = status_webhook_url or webhook_url
+        self._last_sent: dict[str, float] = {}
 
     def send_job(self, job: sqlite3.Row) -> None:
-        self._post(format_job(job), SUPPRESS_EMBEDS)
+        self._post(self.webhook_url, format_job(job), SUPPRESS_EMBEDS)
 
     def send_text(self, text: str) -> None:
         for chunk in _split_chunks(text, MAX_MESSAGE_LEN):
-            self._post(chunk, SUPPRESS_EMBEDS)
+            self._post(self.status_webhook_url, chunk, SUPPRESS_EMBEDS)
 
-    def _post(self, content: str, flags: int) -> None:
+    def _post(self, url: str, content: str, flags: int) -> None:
         body = {"content": content[:MAX_MESSAGE_LEN], "flags": flags, "allowed_mentions": {"parse": []}}
         for _ in range(3):
-            if self._last_sent is not None and self.SEND_INTERVAL > 0:
-                if (wait := self.SEND_INTERVAL - (time.monotonic() - self._last_sent)) > 0:
+            last_sent = self._last_sent.get(url)
+            if last_sent is not None and self.SEND_INTERVAL > 0:
+                if (wait := self.SEND_INTERVAL - (time.monotonic() - last_sent)) > 0:
                     time.sleep(wait)
             try:
-                response = requests.post(self.webhook_url, json=body, timeout=30)
+                response = requests.post(url, json=body, timeout=30)
             except requests.RequestException as error:
                 # Don't let the exception text (which includes the secret webhook URL) reach the logs.
                 raise RuntimeError(f"Discord webhook failed: {type(error).__name__}") from None
-            self._last_sent = time.monotonic()
+            self._last_sent[url] = time.monotonic()
             if response.status_code == 429:
                 try:
                     delay = float(response.json().get("retry_after", 5))

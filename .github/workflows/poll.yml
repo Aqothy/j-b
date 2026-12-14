@@ -36,6 +36,7 @@ jobs:
         run: uv run jobhunt run
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_STATUS_WEBHOOK_URL: ${{ secrets.DISCORD_STATUS_WEBHOOK_URL }}
 
       - name: Save database
         if: always() && hashFiles('data/jobs.db') != ''
